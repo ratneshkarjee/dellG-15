@@ -1,0 +1,82 @@
+sudo tee /usr/local/bin/g15-f9-toggle > /dev/null <<'EOF'
+#!/bin/bash
+
+set -e
+
+STATE="/var/lib/g15-fan-mode"
+
+# Find Alienware hardware controller
+HW=""
+
+for d in /sys/class/hwmon/hwmon*; do
+    if [ -f "$d/name" ] && [ "$(cat "$d/name")" = "alienware_wmi" ]; then
+        HW="$d"
+        break
+    fi
+done
+
+if [ -z "$HW" ]; then
+    echo "ERROR: Alienware fan controller not found."
+    exit 1
+fi
+
+FAN1="$HW/fan1_boost"
+FAN2="$HW/fan2_boost"
+
+# Check fan control availability
+if [ ! -w "$FAN1" ] || [ ! -w "$FAN2" ]; then
+    echo "ERROR: Fan boost controls unavailable."
+    exit 1
+fi
+
+mkdir -p /var/lib
+
+MODE="OFF"
+
+if [ -f "$STATE" ]; then
+    MODE=$(cat "$STATE")
+fi
+
+if [ "$MODE" = "OFF" ]; then
+
+    # Maximum supported boost request
+    echo 255 > "$FAN1"
+    echo 255 > "$FAN2"
+
+    echo ON > "$STATE"
+
+    echo "================================"
+    echo " FAN MODE: MAXIMUM BOOST"
+    echo "================================"
+
+else
+
+    # Restore automatic fan control
+    echo 0 > "$FAN1"
+    echo 0 > "$FAN2"
+
+    echo OFF > "$STATE"
+
+    echo "================================"
+    echo " FAN MODE: AUTOMATIC"
+    echo "================================"
+
+fi
+
+sleep 1
+
+echo "Fan 1: $(cat "$HW/fan1_input") RPM"
+echo "Fan 2: $(cat "$HW/fan2_input") RPM"
+
+EOF
+
+sudo chmod 755 /usr/local/bin/g15-f9-toggle
+
+sudo mkdir -p /var/lib
+echo OFF | sudo tee /var/lib/g15-fan-mode > /dev/null
+
+echo "$USER ALL=(root) NOPASSWD: /usr/local/bin/g15-f9-toggle" | sudo tee /etc/sudoers.d/g15-f9-toggle > /dev/null
+
+sudo chmod 440 /etc/sudoers.d/g15-f9-toggle
+
+sudo visudo -cf /etc/sudoers.d/g15-f9-toggle
